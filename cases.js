@@ -1,10 +1,12 @@
 const TIERS = [
-  { name: 'Bagatellgericht', time: 90, pay: 40 },
-  { name: 'Amtsgericht', time: 75, pay: 100 },
-  { name: 'Landgericht', time: 60, pay: 250 },
+  { name: 'Bagatellgericht', minLevel: 1, time: 90, pay: 40, desc: 'Eindeutige Beweise, kleine Streitigkeiten' },
+  { name: 'Amtsgericht', minLevel: 4, time: 75, pay: 100, desc: 'Widersprüchliche Beweise' },
+  { name: 'Landgericht', minLevel: 7, time: 60, pay: 250, desc: 'Gefälschte Beweise, schwere Straftaten' },
 ];
+const FUTURE = { name: 'Oberstes Gericht', minLevel: 10, desc: 'Grundsatzfälle und moralische Dilemmata', soon: true };
 
-const FIRST = ['Lena', 'Jonas', 'Mia', 'Felix', 'Sara', 'Tim', 'Hannah', 'Lukas', 'Emma', 'Paul', 'Nora', 'Ben', 'Lea', 'Max', 'Ida', 'Erik'];
+const FEM = ['Lena', 'Mia', 'Sara', 'Hannah', 'Emma', 'Nora', 'Lea', 'Ida'];
+const MASC = ['Jonas', 'Felix', 'Tim', 'Lukas', 'Paul', 'Ben', 'Max', 'Erik'];
 const LAST = ['Krüger', 'Becker', 'Wolf', 'Schröder', 'Neumann', 'Brandt', 'Vogel', 'Hartmann', 'Lorenz', 'Kaiser', 'Busch', 'Graf'];
 const PLACES = ['der Altstadt', 'Nordhafen', 'Lindenau', 'Westend', 'dem Ostviertel', 'Seefeld', 'Birkenhain'];
 const ANOMALIES = [
@@ -85,12 +87,20 @@ const CASES = [
 
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const personName = () => pick(FIRST) + ' ' + pick(LAST);
+const personName = g => pick(g === 'f' ? FEM : MASC) + ' ' + pick(LAST);
 
-function generateCase(tier) {
-  const tpl = pick(CASES.filter(c => c.t === tier));
-  const v = { A: personName(), K: personName(), O: pick(PLACES) };
-  while (v.K === v.A) v.K = personName();
+// done = Indizes bereits beantworteter Fälle; sind alle einer Stufe durch, beginnt die Runde neu (ohne den letzten)
+function generateCase(tier, done = [], last = -1) {
+  const all = CASES.filter(c => c.t === tier);
+  let pool = all.filter(c => !done.includes(CASES.indexOf(c)));
+  if (!pool.length) {
+    all.forEach(c => { const k = done.indexOf(CASES.indexOf(c)); if (k >= 0) done.splice(k, 1); });
+    pool = all.filter(c => CASES.indexOf(c) !== last);
+  }
+  const tpl = pick(pool);
+  const gender = Math.random() < 0.5 ? 'f' : 'm';
+  const v = { A: personName(gender), K: personName(Math.random() < 0.5 ? 'f' : 'm'), O: pick(PLACES) };
+  while (v.K === v.A) v.K = personName(gender);
   v.D = new Date(2026, Math.floor(Math.random() * 11), 1 + Math.floor(Math.random() * 28)).toLocaleDateString('de-DE');
   const fill = s => s.replace(/\{(\w)\}/g, (m, k) => v[k]);
   const guilty = Math.random() < 0.55;
@@ -106,7 +116,7 @@ function generateCase(tier) {
       ...opp.slice(1, 1 + f).map((x, i) => mk(x + ' — ' + an[i], os, true))];
   }
   return {
-    tier, guilty, sev: tpl.sev, A: v.A, date: v.D,
+    tier, guilty, sev: tpl.sev, A: v.A, date: v.D, gender, tpl: CASES.indexOf(tpl),
     az: 'Az. ' + (100 + Math.floor(Math.random() * 900)) + '/26',
     charge: tpl.charge, story: fill(tpl.story), sK: fill(tpl.sK), sA: tpl.sA,
     evidence: shuffle(ev), msgs: [],

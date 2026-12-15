@@ -10,8 +10,9 @@
 <header>
   <h1>⚖ Richter</h1>
   <div id="stats"></div>
-  <nav><button data-tab="court">Gericht</button><button data-tab="shop">Shop</button></nav>
+  <nav><button data-tab="court">Gericht</button><button data-tab="shop">Shop</button><button id="snd" title="Ton an/aus">🔊</button></nav>
 </header>
+<div id="modal" hidden></div>
 <main>
   <section id="court"></section>
   <section id="shop" hidden></section>
@@ -19,6 +20,7 @@
 <div id="gavel">🔨</div>
 <script src="cases.js"></script>
 <script src="shop.js"></script>
+<script src="media.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

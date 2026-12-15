@@ -1,14 +1,18 @@
 const SAVE = 'richter_v1';
 const SENT = ['Verwarnung', 'Geldstrafe', 'Bewährung', 'Haft'];
-const DEF = { money: 0, rep: 0, inv: { lupe: 0, detektor: 0 }, owned: {}, solved: 0, correct: 0 };
+const DEF = { money: 0, rep: 0, inv: { lupe: 0, detektor: 0 }, owned: {}, solved: 0, correct: 0, theme: 'klassisch', themes: ['klassisch'], sound: true, done: [], last: -1 };
 const $ = s => document.querySelector(s);
 const fresh = () => JSON.parse(JSON.stringify(DEF));
 
 let S = load(), cur = null, phase = 'idle', tLeft = 0, tMax = 0, tab = 'court';
 
 function load() {
-  try { const d = JSON.parse(localStorage.getItem(SAVE)); return d ? Object.assign(fresh(), d) : fresh(); }
-  catch (e) { return fresh(); }
+  try {
+    const d = JSON.parse(localStorage.getItem(SAVE));
+    const s = d ? Object.assign(fresh(), d) : fresh();
+    if (s.owned.robe && !s.themes.includes('samt')) s.themes.push('samt'); // alte Samtrobe -> Design
+    return s;
+  } catch (e) { return fresh(); }
 }
 const save = () => localStorage.setItem(SAVE, JSON.stringify(S));
 const lvl = () => 1 + Math.floor(S.rep / 40);
@@ -16,13 +20,27 @@ const tierOf = l => l >= 7 ? 2 : l >= 4 ? 1 : 0;
 const has = id => !!S.owned[id];
 
 function applyCosmetics() {
-  document.body.classList.toggle('robe', has('robe'));
-  document.body.classList.toggle('gold', has('hammer'));
+  document.body.className = 'theme-' + S.theme + (has('hammer') ? ' gold' : '');
+  $('#snd').textContent = S.sound ? '🔊' : '🔇';
 }
 
 function renderStats() {
   const l = lvl();
-  $('#stats').innerHTML = `<span>💰 ${S.money} €</span><span>⭐ Ruf ${S.rep}</span><span>Level ${l}</span><span>🏛 ${TIERS[tierOf(l)].name}</span><span>✔ ${S.correct}/${S.solved}</span>`;
+  $('#stats').innerHTML = `<span>💰 ${S.money} €</span><span>⭐ Ruf ${S.rep}</span><span>Level ${l}</span><button class="tierlink" onclick="showRoad()" title="Road to Oberstes Gericht">🏛 ${TIERS[tierOf(l)].name} ▸</button><span>✔ ${S.correct}/${S.solved}</span>`;
+}
+
+function showRoad() {
+  const l = lvl(), ct = TIERS[tierOf(l)];
+  const rows = [...TIERS, FUTURE].map(t => {
+    const need = (t.minLevel - 1) * 40 - S.rep, now = t === ct;
+    const st = t.soon ? '🔒 demnächst' : need > 0 ? `🔒 noch ${need} Ruf` : now ? '▶ aktuell' : '✔ erreicht';
+    const info = t.soon ? '' : ` · ${t.pay} € pro Fall · ${t.time} s Bedenkzeit`;
+    return `<li class="${now ? 'now' : need > 0 || t.soon ? 'lock' : 'done'}"><div><b>${t.name}</b> <span>ab Level ${t.minLevel}</span></div><em>${st}</em><small>${t.desc}${info}</small></li>`;
+  }).join('');
+  openModal(`<div class="card road"><h2>Road to Oberstes Gericht</h2>
+    <p>Level ${l} · Ruf ${S.rep} · noch <b>${l * 40 - S.rep}</b> Ruf bis Level ${l + 1}</p>
+    <div class="timer"><div class="fill" style="width:${(S.rep % 40) / 40 * 100}%"></div></div>
+    <ol class="ladder">${rows}</ol><button class="big" onclick="closeModal()">Schließen</button></div>`);
 }
 
 function setTab(t) {
@@ -35,7 +53,7 @@ function setTab(t) {
 
 function newCase() {
   const t = tierOf(lvl());
-  cur = generateCase(t);
+  cur = generateCase(t, S.done, S.last);
   tMax = TIERS[t].time + (has('uhr') ? 20 : 0);
   tLeft = tMax;
   phase = 'read';
@@ -57,10 +75,11 @@ function renderCourt() {
     return;
   }
   const c = cur, done = phase === 'result';
-  const ev = c.evidence.map(e => {
+  const ev = c.evidence.map((e, i) => {
     const sf = e.fake && (c.marked || done);
     const tag = has('assistent') ? `<span class="tag ${e.side}">${e.side === 'g' ? 'belastend' : 'entlastend'}</span>` : '';
-    return `<li class="${sf ? 'fake' : ''}">${tag}${e.text}${sf ? ' <b class="fk">GEFÄLSCHT</b>' : ''}</li>`;
+    const play = sceneType(e.text) ? `<button class="play" onclick="playScene(${i})">▶ ${sceneType(e.text) === 'cctv' ? 'Video' : 'Handy'}</button>` : '';
+    return `<li class="${sf ? 'fake' : ''}">${tag}${e.text}${sf ? ' <b class="fk">GEFÄLSCHT</b>' : ''} ${play}</li>`;
   }).join('');
   const msgs = c.msgs.map(m => `<p class="msg">${m}</p>`).join('');
   let act;
@@ -82,7 +101,7 @@ function renderCourt() {
   el.innerHTML = `<div class="card case">
     <div class="head"><span>${c.az} · ${TIERS[c.tier].name}</span><span>Tattag: ${c.date}</span></div>
     <h2>${c.charge}</h2><p class="story">${c.story}</p>
-    <div class="st"><p><b>Anklage:</b> „${c.sK}“</p><p><b>Verteidigung (${c.A}):</b> „${c.sA}“</p></div>
+    <div class="st"><p><b>Anklage:</b> „${c.sK}“</p><p><b>Verteidigung (${c.A}):</b> „${c.sA}“ <button class="play" onclick="speak(cur)">🔊 Anhören</button></p></div>
     <h3>Beweismittel</h3><ul class="ev">${ev}</ul>
     ${done ? '' : '<div class="timer"><div id="tbar"></div><span id="ttxt"></span></div>'}
     ${act}</div>`;
@@ -120,9 +139,13 @@ function judge(v, s) {
   } else { rep = -8; title = 'Fehlurteil'; notes.push('Das Urteil wird in der Berufung aufgehoben. Kein Honorar.'); }
   pay = Math.round(pay);
   S.money += pay; S.rep = Math.max(0, S.rep + rep); S.solved++;
+  if (!S.done.includes(c.tpl)) S.done.push(c.tpl);
+  S.last = c.tpl;
   c.res = { ok, title, pay, rep, notes, up: lvl() > before };
   phase = 'result';
+  stopVoice();
   save(); renderStats(); renderCourt();
+  if (v !== null) sfxGavel();
   if (has('hammer') && v !== null) { const g = $('#gavel'); g.classList.remove('hit'); void g.offsetWidth; g.classList.add('hit'); }
 }
 
@@ -135,7 +158,7 @@ function updTimer() {
 }
 
 setInterval(() => {
-  if (tab !== 'court' || (phase !== 'read' && phase !== 'sentence')) return;
+  if (tab !== 'court' || modalOpen || (phase !== 'read' && phase !== 'sentence')) return;
   tLeft--;
   if (tLeft <= 0) judge(null); else updTimer();
 }, 1000);
@@ -148,6 +171,12 @@ function renderShop() {
       <p class="price">${it.price} €${cnt}</p>
       <button data-buy="${it.id}" onclick="buy('${it.id}')" ${own || S.money < it.price ? 'disabled' : ''}>${own ? 'Gekauft' : 'Kaufen'}</button></div>`;
   }).join('')}</div>
+  <h2 class="sec">Designs</h2><div class="grid">${THEMES.map(t => {
+    const own = S.themes.includes(t.id), act = S.theme === t.id;
+    const btn = act ? '<button disabled>Aktiv</button>' : own ? `<button onclick="setTheme('${t.id}')">Auswählen</button>`
+      : `<button onclick="setTheme('${t.id}')" ${S.money < t.price ? 'disabled' : ''}>Kaufen · ${t.price} €</button>`;
+    return `<div class="card item"><div class="sw">${t.sw.map(c => `<i style="background:${c}"></i>`).join('')}</div><h3>${t.name}</h3>${btn}</div>`;
+  }).join('')}</div>
   <p class="hint">Der Spielstand wird im Browser gespeichert. <button class="link" onclick="resetGame()">Neu beginnen</button></p>`;
 }
 
@@ -159,11 +188,24 @@ function buy(id) {
   save(); renderStats(); renderShop(); applyCosmetics();
 }
 
+function setTheme(id) {
+  const t = THEMES.find(x => x.id === id);
+  if (!S.themes.includes(id)) {
+    if (S.money < t.price) return;
+    S.money -= t.price; S.themes.push(id);
+  }
+  S.theme = id;
+  save(); renderStats(); renderShop(); applyCosmetics();
+}
+
+function toggleSound() { S.sound = !S.sound; if (!S.sound) stopVoice(); save(); applyCosmetics(); }
+
 function resetGame() {
   if (!confirm('Spielstand wirklich löschen?')) return;
   S = fresh(); save(); cur = null; phase = 'idle';
   renderStats(); applyCosmetics(); setTab('court');
 }
 
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+document.querySelectorAll('nav button[data-tab]').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+$('#snd').onclick = toggleSound;
 renderStats(); applyCosmetics(); setTab('court');
